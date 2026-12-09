@@ -1,0 +1,32 @@
+# Fork only: builds the plugin-midi-out proof of concept for the MPC Sample on GitHub's ARM runner (native arm64 Docker).
+# The submodules are relative URLs (../sample-base.git), so point them at keremimo's repositories.
+name: build-arm64
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Submodules from upstream
+        run: |
+          git submodule init
+          git config submodule.base.url https://github.com/keremimo/sample-base.git
+          git config submodule.core.url https://github.com/keremimo/ellic-core.git
+          git config submodule.sdk/sample-plugin-sdk.url https://github.com/keremimo/sample-plugin-sdk.git
+          git submodule update
+      - name: Build
+        run: |
+          python3 tools/dependencies.py
+          export MELODEE_VERSION="$(git describe --tags --always)-pluginmidi"
+          docker build --platform linux/arm64 -t sample-base-builder base/tools
+          docker build --platform linux/arm64 -t melodee-builder tools/plugin_support
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -e MELODEE_VERSION melodee-builder \
+            sh -c 'make -j4 && strip -o build/melodee.release build/melodee && build/melodee.release --self-test build/release-test.wav'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melodee-plugin-midi-out
+          path: build/melodee.release
